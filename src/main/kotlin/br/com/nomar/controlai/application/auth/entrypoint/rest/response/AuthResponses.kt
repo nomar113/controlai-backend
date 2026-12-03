@@ -42,11 +42,13 @@ data class GroupSummaryResponse(
 data class ProfileResponse(
     val user: UserResponse,
     val group: GroupSummaryResponse,
+    val memberCount: Int,
 ) {
     companion object {
         fun from(profile: Profile) = ProfileResponse(
             user = UserResponse.from(profile.user),
             group = GroupSummaryResponse(id = profile.group.id!!, name = profile.group.name),
+            memberCount = profile.memberCount,
         )
     }
 }
