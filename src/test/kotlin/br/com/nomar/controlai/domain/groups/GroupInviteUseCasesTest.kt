@@ -138,7 +138,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 20L, name = "Personal")) },
             groupHasDataGateway = { Result.success(false) },
             deleteGroupDataGateway = { Result.success(Unit) },
-            moveUserToGroupGateway = { _, _ -> moved = true; Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> moved = true; Result.success(Unit) },
             updateInviteStatusGateway = { _, _ -> statusUpdated = true; Result.success(pendingInvite().copy(status = InviteStatus.ACCEPTED)) },
         )
 
@@ -156,7 +156,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 20L, name = "Personal")) },
             groupHasDataGateway = { Result.success(true) },
             deleteGroupDataGateway = { Result.success(Unit) },
-            moveUserToGroupGateway = { _, _ -> Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> Result.success(Unit) },
             updateInviteStatusGateway = { _, _ -> Result.success(pendingInvite()) },
         )
 
@@ -174,7 +174,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 20L, name = "Personal")) },
             groupHasDataGateway = { Result.success(true) },
             deleteGroupDataGateway = { dataDeleted = true; Result.success(Unit) },
-            moveUserToGroupGateway = { _, _ -> Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> Result.success(Unit) },
             updateInviteStatusGateway = { _, _ -> Result.success(pendingInvite().copy(status = InviteStatus.ACCEPTED)) },
         )
 
@@ -191,7 +191,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 20L, name = "Personal")) },
             groupHasDataGateway = { Result.success(false) },
             deleteGroupDataGateway = { Result.success(Unit) },
-            moveUserToGroupGateway = { _, _ -> Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> Result.success(Unit) },
             updateInviteStatusGateway = { _, _ -> Result.success(pendingInvite()) },
         )
 
@@ -209,7 +209,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 20L, name = "Personal")) },
             groupHasDataGateway = { Result.success(false) },
             deleteGroupDataGateway = { Result.success(Unit) },
-            moveUserToGroupGateway = { _, _ -> Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> Result.success(Unit) },
             updateInviteStatusGateway = { _, _ -> Result.success(expiredInvite) },
         )
 
@@ -227,7 +227,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 20L, name = "Personal")) },
             groupHasDataGateway = { Result.success(false) },
             deleteGroupDataGateway = { Result.success(Unit) },
-            moveUserToGroupGateway = { _, _ -> Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> Result.success(Unit) },
             updateInviteStatusGateway = { _, _ -> Result.success(acceptedInvite) },
         )
 
@@ -295,7 +295,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 10L, name = "Shared")) },
             countGroupMembersGateway = { Result.success(2) },
             createPersonalGroupGateway = { _, _ -> newGroupCreated = true; Result.success(99L) },
-            moveUserToGroupGateway = { _, newGroupId -> userMoved = true; assertEquals(99L, newGroupId); Result.success(Unit) },
+            transferMemberGateway = { _, _, newGroupId -> userMoved = true; assertEquals(99L, newGroupId); Result.success(Unit) },
         )
 
         val result = useCase.execute(userId = 1L)
@@ -313,7 +313,7 @@ class GroupInviteUseCasesTest {
             findUserGroupGateway = { Result.success(Group(id = 10L, name = "Ramon")) },
             countGroupMembersGateway = { Result.success(1) },
             createPersonalGroupGateway = { _, _ -> Result.success(99L) },
-            moveUserToGroupGateway = { _, _ -> Result.success(Unit) },
+            transferMemberGateway = { _, _, _ -> Result.success(Unit) },
         )
 
         val result = useCase.execute(userId = 1L)

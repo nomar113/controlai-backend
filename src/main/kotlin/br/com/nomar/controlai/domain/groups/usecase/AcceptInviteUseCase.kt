@@ -8,7 +8,7 @@ import br.com.nomar.controlai.domain.groups.gateway.DeleteGroupDataGateway
 import br.com.nomar.controlai.domain.groups.gateway.FindInviteByIdGateway
 import br.com.nomar.controlai.domain.groups.gateway.FindUserGroupGateway
 import br.com.nomar.controlai.domain.groups.gateway.GroupHasDataGateway
-import br.com.nomar.controlai.domain.groups.gateway.MoveUserToGroupGateway
+import br.com.nomar.controlai.domain.groups.gateway.TransferMemberGateway
 import br.com.nomar.controlai.domain.groups.gateway.UpdateInviteStatusGateway
 import org.springframework.stereotype.Component
 
@@ -18,7 +18,7 @@ class AcceptInviteUseCase(
     private val findUserGroupGateway: FindUserGroupGateway,
     private val groupHasDataGateway: GroupHasDataGateway,
     private val deleteGroupDataGateway: DeleteGroupDataGateway,
-    private val moveUserToGroupGateway: MoveUserToGroupGateway,
+    private val transferMemberGateway: TransferMemberGateway,
     private val updateInviteStatusGateway: UpdateInviteStatusGateway,
 ) {
 
@@ -44,7 +44,7 @@ class AcceptInviteUseCase(
                 deleteGroupDataGateway.execute(currentGroupId).getOrThrow()
             }
 
-            moveUserToGroupGateway.execute(acceptingUserId, invite.groupId).getOrThrow()
+            transferMemberGateway.execute(acceptingUserId, currentGroupId, invite.groupId).getOrThrow()
             updateInviteStatusGateway.execute(inviteId, InviteStatus.ACCEPTED).getOrThrow()
         }
     }
