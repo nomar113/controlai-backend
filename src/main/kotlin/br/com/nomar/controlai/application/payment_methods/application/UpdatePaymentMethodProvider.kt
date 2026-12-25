@@ -31,6 +31,8 @@ class UpdatePaymentMethodProvider(
                 type = paymentMethod.type.name,
                 holder = holder,
                 brand = paymentMethod.brand,
+                defaultResponsibleUserId = paymentMethod.defaultResponsibleUserId,
+                payerUserId = paymentMethod.payerUserId,
             )
 
             val savedModel = paymentMethodRepository.save(updated)

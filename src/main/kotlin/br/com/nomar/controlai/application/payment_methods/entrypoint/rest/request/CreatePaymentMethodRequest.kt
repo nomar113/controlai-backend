@@ -1,5 +1,7 @@
 package br.com.nomar.controlai.application.payment_methods.entrypoint.rest.request
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.request.ResponsibleRequest
+import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 
@@ -12,4 +14,8 @@ data class CreatePaymentMethodRequest(
     val holderId: Long,
     val brand: String? = null,
     val subCards: List<CreateSubCardRequest> = emptyList(),
+    // Absent = shared
+    @field:Valid
+    val defaultResponsible: ResponsibleRequest? = null,
+    val payerUserId: Long? = null,
 )

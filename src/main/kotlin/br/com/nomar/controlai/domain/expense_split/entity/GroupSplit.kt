@@ -9,4 +9,6 @@ data class GroupSplitMember(val share: MemberShare, val joinedAt: Instant)
 data class GroupSplit(val members: List<GroupSplitMember>, val ruleIsDefault: Boolean) {
     val shares: List<MemberShare> get() = members.map { it.share }
     val oldestUserId: Long get() = members.first().share.userId
+
+    fun resolvePayer(payerUserId: Long?): Long = payerUserId?.takeIf { id -> shares.any { it.userId == id } } ?: oldestUserId
 }

@@ -1,5 +1,7 @@
 package br.com.nomar.controlai.application.payment_methods.entrypoint.rest
 
+import br.com.nomar.controlai.domain.expense_split.usecase.GetGroupSplitUseCase
+import br.com.nomar.controlai.domain.expense_split.usecase.RequireGroupMemberUseCase
 import br.com.nomar.controlai.application.payment_methods.entrypoint.rest.request.CreatePaymentMethodRequest
 import br.com.nomar.controlai.application.payment_methods.entrypoint.rest.request.CreateSubCardRequest
 import br.com.nomar.controlai.application.payment_methods.entrypoint.rest.request.UpdatePaymentMethodRequest
@@ -32,6 +34,8 @@ class PaymentMethodController(
     private val updateSubCardUseCase: UpdateSubCardUseCase,
     private val deactivateSubCardUseCase: DeactivateSubCardUseCase,
     private val getPaymentMethodsSummaryUseCase: GetPaymentMethodsSummaryUseCase,
+    private val getGroupSplitUseCase: GetGroupSplitUseCase,
+    private val requireGroupMemberUseCase: RequireGroupMemberUseCase,
 ) {
 
     @GetMapping("/summary")
@@ -47,27 +51,35 @@ class PaymentMethodController(
     }
 
     @GetMapping
-    fun listPaymentMethods(@RequestParam holderId: Long? = null): List<PaymentMethodResponse> =
-        listPaymentMethodsUseCase.execute(holderId).getOrThrow().map(PaymentMethodResponse::from)
+    fun listPaymentMethods(@RequestParam holderId: Long? = null): List<PaymentMethodResponse> {
+        val split = getGroupSplitUseCase.execute().getOrThrow()
+        return listPaymentMethodsUseCase.execute(holderId).getOrThrow().map { PaymentMethodResponse.from(it, split) }
+    }
+
+    private fun PaymentMethod.toResponse() = PaymentMethodResponse.from(this, getGroupSplitUseCase.execute().getOrThrow())
 
     @GetMapping("/{id}")
     fun getPaymentMethod(@PathVariable id: Long): PaymentMethodResponse {
         return findPaymentMethodUseCase.execute(id)
-            .map(PaymentMethodResponse::from)
+            .map { it.toResponse() }
             .getOrElse { throw ResponseStatusException(HttpStatus.NOT_FOUND, it.message) }
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun createPaymentMethod(@Validated @RequestBody request: CreatePaymentMethodRequest): PaymentMethodResponse {
+        val defaultResponsibleUserId = request.defaultResponsible?.toResponsible()?.toUserId()
+        requireGroupMemberUseCase.execute(defaultResponsibleUserId, request.payerUserId).getOrThrow()
         val pm = PaymentMethod(
             name = request.name,
             type = PaymentMethodType.valueOf(request.type),
             holderId = request.holderId,
             brand = request.brand,
             subCards = request.subCards.map { toSubCard(0, it) },
+            defaultResponsibleUserId = defaultResponsibleUserId,
+            payerUserId = request.payerUserId,
         )
-        return PaymentMethodResponse.from(savePaymentMethodUseCase.execute(pm).getOrThrow())
+        return savePaymentMethodUseCase.execute(pm).getOrThrow().toResponse()
     }
 
     @PutMapping("/{id}")
@@ -75,15 +87,22 @@ class PaymentMethodController(
         @PathVariable id: Long,
         @Validated @RequestBody request: UpdatePaymentMethodRequest,
     ): PaymentMethodResponse {
+        val current = findPaymentMethodUseCase.execute(id)
+            .getOrElse { throw ResponseStatusException(HttpStatus.NOT_FOUND, it.message) }
+        val requestedResponsible = request.defaultResponsible?.toResponsible()
+        requireGroupMemberUseCase.execute(requestedResponsible?.toUserId(), request.payerUserId).getOrThrow()
         val pm = PaymentMethod(
             id = id,
             name = request.name,
             type = PaymentMethodType.valueOf(request.type),
             holderId = request.holderId,
             brand = request.brand,
+            defaultResponsibleUserId =
+                if (requestedResponsible == null) current.defaultResponsibleUserId else requestedResponsible.toUserId(),
+            payerUserId = request.payerUserId ?: current.payerUserId,
         )
         return updatePaymentMethodUseCase.execute(pm)
-            .map(PaymentMethodResponse::from)
+            .map { it.toResponse() }
             .getOrElse { throw ResponseStatusException(HttpStatus.NOT_FOUND, it.message) }
     }
 

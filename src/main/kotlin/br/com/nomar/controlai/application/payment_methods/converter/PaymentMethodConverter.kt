@@ -29,6 +29,8 @@ class PaymentMethodConverter {
         holder = model.holder?.let { toHolderEntity(it) },
         brand = model.brand,
         subCards = model.subCards.map { toSubCardEntity(it) },
+        defaultResponsibleUserId = model.defaultResponsibleUserId,
+        payerUserId = model.payerUserId,
         deletedAt = model.deletedAt,
         createdAt = model.createdAt,
         updatedAt = model.updatedAt,
@@ -41,6 +43,8 @@ class PaymentMethodConverter {
         holderId = entity.holderId,
         holder = holder,
         brand = entity.brand,
+        defaultResponsibleUserId = entity.defaultResponsibleUserId,
+        payerUserId = entity.payerUserId,
         deletedAt = entity.deletedAt,
     )
 

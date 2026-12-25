@@ -50,6 +50,8 @@ class SavePaymentMethodProvider(
                     holder = pm.holder,
                     brand = pm.brand,
                     subCards = savedSubCards.map { converter.toSubCardEntity(it) },
+                    defaultResponsibleUserId = pm.defaultResponsibleUserId,
+                    payerUserId = pm.payerUserId,
                     createdAt = pm.createdAt,
                     updatedAt = pm.updatedAt,
                 )
