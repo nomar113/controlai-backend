@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.domain.budget.entity
 
+import br.com.nomar.controlai.domain.expense_split.entity.ResponsibleAmount
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
@@ -36,6 +37,8 @@ class BudgetItemSummary(
     val expected: BigDecimal,
     val actual: BigDecimal,
     val difference: BigDecimal,
+    // Adds up to actual; without the zero amounts
+    val actualByResponsible: List<ResponsibleAmount> = emptyList(),
 )
 
 class PaymentMethodTotal(

@@ -1,5 +1,7 @@
 package br.com.nomar.controlai.application.budget.entrypoint.rest.response
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.response.ResponsibleResponse
+import br.com.nomar.controlai.domain.expense_split.entity.ResponsibleAmount
 import br.com.nomar.controlai.domain.budget.entity.BudgetItemSummary
 import br.com.nomar.controlai.domain.budget.entity.BudgetPaymentPeriodSummary
 import br.com.nomar.controlai.domain.budget.entity.BudgetSummary
@@ -66,6 +68,7 @@ data class BudgetItemSummaryResponse(
     val expected: BigDecimal,
     val actual: BigDecimal,
     val difference: BigDecimal,
+    val actualByResponsible: List<ResponsibleAmountResponse>,
 ) {
     companion object {
         fun from(item: BudgetItemSummary) = BudgetItemSummaryResponse(
@@ -77,7 +80,15 @@ data class BudgetItemSummaryResponse(
             expected = item.expected,
             actual = item.actual,
             difference = item.difference,
+            actualByResponsible = item.actualByResponsible.map(ResponsibleAmountResponse::from),
         )
+    }
+}
+
+data class ResponsibleAmountResponse(val responsible: ResponsibleResponse, val amount: BigDecimal) {
+    companion object {
+        fun from(entry: ResponsibleAmount) =
+            ResponsibleAmountResponse(ResponsibleResponse.from(entry.responsible.toUserId()), entry.amount)
     }
 }
 

@@ -1,5 +1,7 @@
 package br.com.nomar.controlai.application.budget.application
 
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
+import br.com.nomar.controlai.domain.expense_split.entity.ResponsibleAmount
 import br.com.nomar.controlai.application.budget.entrypoint.database.repository.BudgetRepository
 import br.com.nomar.controlai.domain.auth.RequestContext
 import br.com.nomar.controlai.domain.budget.entity.*
@@ -33,7 +35,8 @@ class GetBudgetSummaryProvider(
             val categoryInfo = if (categoryIds.isNotEmpty()) queryCategoryInfo(categoryIds) else emptyMap()
 
             val items = budgetModel.items.map { item ->
-                val actual = actualByCategory[item.categoryId] ?: BigDecimal.ZERO
+                val byResponsible = actualByCategory[item.categoryId].orEmpty()
+                val actual = byResponsible.sumOf { it.amount }
                 val info = categoryInfo[item.categoryId]
                 BudgetItemSummary(
                     id = item.id!!,
@@ -44,6 +47,7 @@ class GetBudgetSummaryProvider(
                     expected = item.expected,
                     actual = actual,
                     difference = item.expected.subtract(actual),
+                    actualByResponsible = byResponsible.filter { it.amount.signum() != 0 },
                 )
             }
 
@@ -96,10 +100,10 @@ class GetBudgetSummaryProvider(
         }
     }
 
-    private fun queryActualByCategory(budgetId: Long, yearMonth: YearMonth): Map<Long, BigDecimal> {
+    private fun queryActualByCategory(budgetId: Long, yearMonth: YearMonth): Map<Long, List<ResponsibleAmount>> {
         val rows = namedParameterJdbcTemplate.queryForList(
             """
-            SELECT pn.category_id, COALESCE(SUM(${BudgetPeriodSqlSupport.AMOUNT_EXPRESSION}), 0) AS total
+            SELECT pn.category_id, pn.responsible_user_id, COALESCE(SUM(${BudgetPeriodSqlSupport.AMOUNT_EXPRESSION}), 0) AS total
             FROM payment_notifications pn
             INNER JOIN budget_payment_periods bpp
                 ON pn.payment_method_id = bpp.payment_method_id
@@ -109,12 +113,14 @@ class GetBudgetSummaryProvider(
               AND pn.deleted_at IS NULL
               AND pn.cancelled_at IS NULL
               AND ${BudgetPeriodSqlSupport.PERIOD_MATCH_PREDICATE}
-            GROUP BY pn.category_id
+            GROUP BY pn.category_id, pn.responsible_user_id
+            ORDER BY pn.category_id, total DESC
             """.trimIndent(),
             mapOf("budgetId" to budgetId, "yearMonth" to yearMonth.toString()),
         )
-        return rows.associate {
-            (it["category_id"] as Number).toLong() to (it["total"] as BigDecimal)
+        return rows.groupBy({ (it["category_id"] as Number).toLong() }) {
+            val responsible = Responsible.fromUserId((it["responsible_user_id"] as Number?)?.toLong())
+            ResponsibleAmount(responsible, it["total"] as BigDecimal)
         }
     }
 

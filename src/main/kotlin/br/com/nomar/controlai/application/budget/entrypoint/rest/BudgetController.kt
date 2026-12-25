@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.budget.entrypoint.rest
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.ResponsibleNames
 import br.com.nomar.controlai.application.budget.entrypoint.rest.request.*
 import br.com.nomar.controlai.application.budget.entrypoint.rest.response.*
 import br.com.nomar.controlai.domain.budget.entity.*
@@ -25,6 +26,7 @@ class BudgetController(
     private val deleteBudgetIncomeUseCase: DeleteBudgetIncomeUseCase,
     private val getBudgetSummaryUseCase: GetBudgetSummaryUseCase,
     private val updateBudgetPeriodsUseCase: UpdateBudgetPeriodsUseCase,
+    private val responsibleNames: ResponsibleNames,
 ) {
 
     @PostMapping
@@ -42,6 +44,16 @@ class BudgetController(
         return getBudgetSummaryUseCase.execute(yearMonth)
             .map(BudgetSummaryResponse::from)
             .getOrElse { throw ResponseStatusException(HttpStatus.NOT_FOUND, it.message) }
+            .withResponsibleNames()
+    }
+
+    private fun BudgetSummaryResponse.withResponsibleNames(): BudgetSummaryResponse {
+        val withName = responsibleNames.resolver()
+        return copy(
+            items = items.map { item ->
+                item.copy(actualByResponsible = item.actualByResponsible.map { it.copy(responsible = withName(it.responsible)) })
+            },
+        )
     }
 
     @GetMapping("/summary")
