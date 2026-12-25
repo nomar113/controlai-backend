@@ -54,6 +54,10 @@ class AssociateNotificationProvider(
 
             notification.purchaseInvoiceId = purchaseInvoiceId
             val saved = paymentNotificationRepository.saveAndFlush(notification)
+            // Same purchase from now on: the notification's responsible prevails
+            if (invoice.responsibleUserId != notification.responsibleUserId) {
+                purchaseInvoiceRepository.saveAndFlush(invoice.copy(responsibleUserId = notification.responsibleUserId))
+            }
 
             logger.info("Notificação {} associada à invoice {} com sucesso", notificationId, purchaseInvoiceId)
 

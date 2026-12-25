@@ -1,5 +1,10 @@
 package br.com.nomar.controlai.application.purchases_invoices.entrypoint.rest
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.ResponsibleNames
+import br.com.nomar.controlai.domain.expense_split.gateway.FindGroupSplitGateway
+import br.com.nomar.controlai.domain.expense_split.usecase.GetGroupSplitUseCase
+import br.com.nomar.controlai.domain.expense_split.usecase.RequireGroupMemberUseCase
+import br.com.nomar.controlai.domain.expense_split.usecase.UpdatePurchaseResponsibleUseCase
 import br.com.nomar.controlai.application.payments_notification.entrypoint.database.repository.PaymentNotificationRepository
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.repository.PurchaseInvoiceRepository
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.repository.PurchaseItemRepository
@@ -86,7 +91,14 @@ class PurchaseInvoiceControllerTest {
             SearchNotificationsGateway { _, _, _, _ -> Result.success(emptyList()) }
         )
         val requestContext = object : RequestContext { override val userId = 1L; override val groupId = 1L; override val email = "test@example.com" }
+        val groupSplit = FindGroupSplitGateway { Result.failure(UnsupportedOperationException("stub")) }
+        val requireGroupMemberUseCase = RequireGroupMemberUseCase(groupSplit, requestContext)
         val controller = PurchaseInvoiceController(
+            requireGroupMemberUseCase = requireGroupMemberUseCase,
+            updatePurchaseResponsibleUseCase = UpdatePurchaseResponsibleUseCase(
+                requireGroupMemberUseCase, { _, _, _ -> Result.success(Unit) }, requestContext, SimpleMeterRegistry(),
+            ),
+            responsibleNames = ResponsibleNames(GetGroupSplitUseCase(groupSplit, requestContext)),
             registerPendingInvoiceUseCase = RegisterPendingInvoiceUseCase(
                 stubOf(RegisterPendingInvoiceGateway::class.java), requestContext, SimpleMeterRegistry(), Clock.systemUTC(),
             ),

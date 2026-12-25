@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.payments_notification.entrypoint.rest.response
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.response.ResponsibleResponse
 import br.com.nomar.controlai.application.installments.entrypoint.database.model.Installment
 import br.com.nomar.controlai.application.installments.entrypoint.rest.response.InstallmentResponse
 import br.com.nomar.controlai.application.payments_notification.entrypoint.database.model.PaymentNotification
@@ -33,6 +34,7 @@ data class PaymentNotificationResponse(
     // its full total.
     val installmentAmount: BigDecimal? = null,
     val installmentNumberForMonth: Int? = null,
+    val responsible: ResponsibleResponse = ResponsibleResponse.from(null),
 ) {
     companion object {
         fun from(
@@ -62,6 +64,7 @@ data class PaymentNotificationResponse(
             associatedInvoice = invoice?.let { AssociatedInvoiceResponse.from(it) },
             installmentAmount = installmentForMonth?.amount,
             installmentNumberForMonth = installmentForMonth?.installmentNumber,
+            responsible = ResponsibleResponse.from(entity.responsibleUserId),
         )
     }
 }

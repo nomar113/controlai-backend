@@ -41,7 +41,7 @@ class RegisterPendingInvoiceUseCaseTest {
     fun `should register the pending invoice in the request group with the scan time`() {
         var received: Triple<NfceQrCode, Long, Instant>? = null
         val useCase = RegisterPendingInvoiceUseCase(
-            registerPendingInvoiceGateway = { qrCode, groupId, scannedAt ->
+            registerPendingInvoiceGateway = { qrCode, groupId, scannedAt, _ ->
                 received = Triple(qrCode, groupId, scannedAt)
                 Result.success(savedModel(qrCode, groupId, scannedAt))
             },
@@ -66,7 +66,7 @@ class RegisterPendingInvoiceUseCaseTest {
     fun `should fail with the user-facing message and skip the gateway when the QR Code is invalid`() {
         var gatewayCalled = false
         val useCase = RegisterPendingInvoiceUseCase(
-            registerPendingInvoiceGateway = { _, _, _ ->
+            registerPendingInvoiceGateway = { _, _, _, _ ->
                 gatewayCalled = true
                 Result.failure(IllegalStateException("should not be called"))
             },
@@ -88,7 +88,7 @@ class RegisterPendingInvoiceUseCaseTest {
     fun `should propagate the duplicate failure from the gateway`() {
         val duplicate = DuplicateInvoiceException()
         val useCase = RegisterPendingInvoiceUseCase(
-            registerPendingInvoiceGateway = { _, _, _ -> Result.failure(duplicate) },
+            registerPendingInvoiceGateway = { _, _, _, _ -> Result.failure(duplicate) },
             requestContext = requestContext,
             meterRegistry = meterRegistry,
             clock = clock,
@@ -106,7 +106,7 @@ class RegisterPendingInvoiceUseCaseTest {
     fun `should propagate unexpected gateway failures counting them as errors`() {
         val failure = RuntimeException("db down")
         val useCase = RegisterPendingInvoiceUseCase(
-            registerPendingInvoiceGateway = { _, _, _ -> Result.failure(failure) },
+            registerPendingInvoiceGateway = { _, _, _, _ -> Result.failure(failure) },
             requestContext = requestContext,
             meterRegistry = meterRegistry,
             clock = clock,

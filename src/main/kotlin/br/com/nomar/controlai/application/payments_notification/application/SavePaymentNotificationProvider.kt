@@ -1,5 +1,7 @@
 package br.com.nomar.controlai.application.payments_notification.application
 
+import br.com.nomar.controlai.application.payment_methods.entrypoint.database.repository.PaymentMethodRepository
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
 import br.com.nomar.controlai.application.installments.application.CreateInstallmentsProvider
 import br.com.nomar.controlai.application.payment_methods.entrypoint.database.repository.SubCardRepository
 import br.com.nomar.controlai.application.payments_notification.entrypoint.database.model.PaymentNotification
@@ -17,16 +19,20 @@ import java.time.ZoneOffset
 class SavePaymentNotificationProvider(
     private val paymentNotificationRepository: PaymentNotificationRepository,
     private val subCardRepository: SubCardRepository,
+    private val paymentMethodRepository: PaymentMethodRepository,
     private val createInstallmentsProvider: CreateInstallmentsProvider,
     private val ensureFutureBudgetGateway: EnsureFutureBudgetGateway,
     private val meterRegistry: MeterRegistry,
 ): SavePaymentNotificationGateway {
 
     @Transactional
-    override fun execute(paymentNotification: PaymentNotification): Result<PaymentNotification> {
+    fun execute(paymentNotification: PaymentNotification): Result<PaymentNotification> = execute(paymentNotification, null)
+
+    @Transactional
+    override fun execute(paymentNotification: PaymentNotification, explicitResponsible: Responsible?): Result<PaymentNotification> {
         return runCatching {
             val digits = paymentNotification.cardLastDigits
-            val enriched = enrichWithPaymentMethod(paymentNotification, digits)
+            val enriched = applyResponsible(enrichWithPaymentMethod(paymentNotification, digits), explicitResponsible)
 
             val existingCount = if (digits != null) {
                 paymentNotificationRepository
@@ -87,6 +93,26 @@ class SavePaymentNotificationProvider(
             paymentMethodId = subCard.paymentMethodId,
             subCardId = subCard.id,
         )
+    }
+
+    // Automatic purchases come with the group's API key, which does not say who bought: the card's
+    // default is the only signal. Later changes to the default never touch existing purchases.
+    private fun applyResponsible(paymentNotification: PaymentNotification, explicit: Responsible?): PaymentNotification {
+        val cardId = paymentNotification.paymentMethodId
+        val (source, userId) = when {
+            explicit != null -> ResponsibleSource.EXPLICIT to explicit.toUserId()
+            cardId == null -> ResponsibleSource.NO_CARD to null
+            else -> ResponsibleSource.CARD_DEFAULT to
+                paymentMethodRepository.findByIdAndGroupId(cardId, paymentNotification.groupId)?.defaultResponsibleUserId
+        }
+        meterRegistry.counter("controlai.expense_split.default_applied", "source", source.tag).increment()
+        return paymentNotification.copy(responsibleUserId = userId)
+    }
+
+    private enum class ResponsibleSource(val tag: String) {
+        EXPLICIT("explicit"),
+        CARD_DEFAULT("card_default"),
+        NO_CARD("no_card"),
     }
 
     private fun recordSubCardMatch(match: SubCardMatch) {

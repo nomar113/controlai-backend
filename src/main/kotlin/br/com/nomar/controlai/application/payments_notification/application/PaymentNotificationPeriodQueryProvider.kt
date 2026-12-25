@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.payments_notification.application
 
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
 import br.com.nomar.controlai.application.budget.application.BudgetPeriodSqlSupport
 import br.com.nomar.controlai.application.budget.application.ResolvedPeriod
 import br.com.nomar.controlai.application.payments_notification.entrypoint.database.model.PaymentNotification
@@ -29,6 +30,7 @@ class PaymentNotificationPeriodQueryProvider(
         cardLastDigits: String? = null,
         paymentMethodId: Long? = null,
         sort: String = "recent",
+        responsible: Responsible? = null,
     ): List<PaymentNotification> {
         val (periodsSql, periodsParams) = BudgetPeriodSqlSupport.buildNamedPeriodsDerivedTable(periods)
 
@@ -43,6 +45,7 @@ class PaymentNotificationPeriodQueryProvider(
               AND (CAST(:categoryId AS SIGNED) IS NULL OR pn.category_id = :categoryId)
               AND (:cardLastDigits IS NULL OR pn.card_last_digits = :cardLastDigits)
               AND (CAST(:paymentMethodId AS SIGNED) IS NULL OR pn.payment_method_id = :paymentMethodId)
+              AND (:anyResponsible = TRUE OR pn.responsible_user_id <=> CAST(:responsibleUserId AS SIGNED))
               AND ${BudgetPeriodSqlSupport.PERIOD_MATCH_PREDICATE}
             GROUP BY pn.id
             ORDER BY CASE WHEN :sort = 'amount' THEN MAX(i.amount) END DESC, pn.purchased_at DESC
@@ -56,6 +59,8 @@ class PaymentNotificationPeriodQueryProvider(
         query.setParameter("categoryId", categoryId)
         query.setParameter("cardLastDigits", cardLastDigits)
         query.setParameter("paymentMethodId", paymentMethodId)
+        query.setParameter("anyResponsible", responsible == null)
+        query.setParameter("responsibleUserId", responsible?.toUserId())
         query.setParameter("yearMonth", yearMonth)
         query.setParameter("sort", sort)
         query.setParameter("limit", limit)
@@ -72,6 +77,7 @@ class PaymentNotificationPeriodQueryProvider(
         categoryId: Long? = null,
         cardLastDigits: String? = null,
         paymentMethodId: Long? = null,
+        responsible: Responsible? = null,
     ): Long {
         val (periodsSql, periodsParams) = BudgetPeriodSqlSupport.buildNamedPeriodsDerivedTable(periods)
 
@@ -86,6 +92,7 @@ class PaymentNotificationPeriodQueryProvider(
               AND (CAST(:categoryId AS SIGNED) IS NULL OR pn.category_id = :categoryId)
               AND (:cardLastDigits IS NULL OR pn.card_last_digits = :cardLastDigits)
               AND (CAST(:paymentMethodId AS SIGNED) IS NULL OR pn.payment_method_id = :paymentMethodId)
+              AND (:anyResponsible = TRUE OR pn.responsible_user_id <=> CAST(:responsibleUserId AS SIGNED))
               AND ${BudgetPeriodSqlSupport.PERIOD_MATCH_PREDICATE}
             """.trimIndent(),
         )
@@ -95,6 +102,8 @@ class PaymentNotificationPeriodQueryProvider(
         query.setParameter("categoryId", categoryId)
         query.setParameter("cardLastDigits", cardLastDigits)
         query.setParameter("paymentMethodId", paymentMethodId)
+        query.setParameter("anyResponsible", responsible == null)
+        query.setParameter("responsibleUserId", responsible?.toUserId())
         query.setParameter("yearMonth", yearMonth)
 
         return (query.singleResult as Number).toLong()

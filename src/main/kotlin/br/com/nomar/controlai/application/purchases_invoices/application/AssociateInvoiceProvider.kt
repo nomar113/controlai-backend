@@ -51,6 +51,10 @@ class AssociateInvoiceProvider(
 
             notification.purchaseInvoiceId = invoiceId
             paymentNotificationRepository.saveAndFlush(notification)
+            // Same purchase from now on: the notification's responsible prevails
+            if (invoice.responsibleUserId != notification.responsibleUserId) {
+                purchaseInvoiceRepository.saveAndFlush(invoice.copy(responsibleUserId = notification.responsibleUserId))
+            }
 
             AssociateInvoiceResponse(
                 invoiceId = invoiceId,

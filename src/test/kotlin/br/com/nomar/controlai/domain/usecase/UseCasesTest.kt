@@ -18,7 +18,7 @@ class UseCasesTest {
     @Test
     fun `save payment notification use case should return success`() {
         val notification = sampleNotification()
-        val gateway = SavePaymentNotificationGateway { Result.success(it.copy(id = 10)) }
+        val gateway = SavePaymentNotificationGateway { it, _ -> Result.success(it.copy(id = 10)) }
         val useCase = SavePaymentNotificationUseCase(gateway)
 
         val result = useCase.execute(notification)

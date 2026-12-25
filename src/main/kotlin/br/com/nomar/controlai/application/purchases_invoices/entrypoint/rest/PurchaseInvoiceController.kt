@@ -1,5 +1,12 @@
 package br.com.nomar.controlai.application.purchases_invoices.entrypoint.rest
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.ResponsibleNames
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.request.ResponsibleFilter
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.request.UpdateResponsibleRequest
+import br.com.nomar.controlai.domain.expense_split.entity.PurchaseRef
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
+import br.com.nomar.controlai.domain.expense_split.usecase.RequireGroupMemberUseCase
+import br.com.nomar.controlai.domain.expense_split.usecase.UpdatePurchaseResponsibleUseCase
 import br.com.nomar.controlai.application.payments_notification.entrypoint.database.repository.PaymentNotificationRepository
 import br.com.nomar.controlai.application.payments_notification.entrypoint.rest.request.UpdateDescriptionRequest
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.model.PurchaseInvoiceModel
@@ -70,12 +77,20 @@ class PurchaseInvoiceController(
     private val purchaseItemRepository: PurchaseItemRepository,
     private val purchasePaymentRepository: PurchasePaymentRepository,
     private val paymentNotificationRepository: PaymentNotificationRepository,
+    private val requireGroupMemberUseCase: RequireGroupMemberUseCase,
+    private val updatePurchaseResponsibleUseCase: UpdatePurchaseResponsibleUseCase,
+    private val responsibleNames: ResponsibleNames,
     private val requestContext: RequestContext,
 ) {
 
     @GetMapping
     fun listPurchases(): List<PurchaseResponse> =
-        listPurchasesUseCase.execute().getOrThrow().map(PurchaseResponse::from)
+        listPurchasesUseCase.execute().getOrThrow().map(PurchaseResponse::from).withResponsibleNames()
+
+    private fun List<PurchaseResponse>.withResponsibleNames(): List<PurchaseResponse> {
+        val withName = responsibleNames.resolver()
+        return map { it.copy(responsible = withName(it.responsible)) }
+    }
 
     @GetMapping("/invoices")
     fun listInvoices(
@@ -85,11 +100,13 @@ class PurchaseInvoiceController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "50") size: Int,
         @RequestParam categoryId: Long? = null,
+        @RequestParam responsible: String? = null,
     ): Map<String, Any> {
         val (resolvedStart, resolvedEnd) = resolveDateRange(month, startDate, endDate)
         val groupId = requestContext.groupId
+        val responsibleFilter = ResponsibleFilter.parse(responsible)
         val offset = page * size
-        val items = purchaseRepository.findInvoicesByDateRange(groupId, requestContext.userId, resolvedStart, resolvedEnd, size, offset, categoryId)
+        val items = purchaseRepository.findInvoicesByDateRange(groupId, requestContext.userId, resolvedStart, resolvedEnd, size, offset, categoryId, responsibleFilter == null, responsibleFilter?.toUserId())
             .map { projection ->
                 PurchaseResponse.from(
                     Purchase(
@@ -105,10 +122,11 @@ class PurchaseInvoiceController(
                         status = InvoiceStatus.valueOf(projection.getStatus()),
                         isNew = projection.getIsNew() != 0,
                         readFailureReason = projection.getReadFailureReason(),
+                        responsibleUserId = projection.getResponsibleUserId(),
                     )
                 )
-            }
-        val totalElements = purchaseRepository.countInvoicesByDateRange(groupId, resolvedStart, resolvedEnd, categoryId)
+            }.withResponsibleNames()
+        val totalElements = purchaseRepository.countInvoicesByDateRange(groupId, resolvedStart, resolvedEnd, categoryId, responsibleFilter == null, responsibleFilter?.toUserId())
         val totalPages = if (size > 0) ((totalElements + size - 1) / size).toInt() else 0
         return mapOf(
             "content" to items,
@@ -155,7 +173,8 @@ class PurchaseInvoiceController(
         val payments = purchasePaymentRepository.findByPurchaseInvoiceId(invoice.id!!)
         val associatedPayment = paymentNotificationRepository.findByPurchaseInvoiceId(invoice.id!!)
         val isNew = purchaseInvoiceRepository.isNewForUser(invoice.id!!, requestContext.userId) == 1L
-        return PurchaseInvoiceDetailResponse.from(invoice, items, payments, associatedPayment, isNew)
+        val response = PurchaseInvoiceDetailResponse.from(invoice, items, payments, associatedPayment, isNew)
+        return response.copy(responsible = responsibleNames.resolver()(response.responsible))
     }
 
     @GetMapping("/invoices/processed-notice")
@@ -190,6 +209,18 @@ class PurchaseInvoiceController(
         return detailOf(purchaseInvoiceRepository.save(invoice.copy(description = request.description)))
     }
 
+    // Also changes the associated notification: both are the same purchase
+    @PatchMapping("/invoices/{id}/responsible")
+    fun updateResponsible(
+        @PathVariable id: Long,
+        @Validated @RequestBody request: UpdateResponsibleRequest,
+    ): PurchaseInvoiceDetailResponse {
+        updatePurchaseResponsibleUseCase.execute(PurchaseRef.Invoice(id), request.responsible.toResponsible())
+            .onFailure { if (it is NoSuchElementException) throw ResponseStatusException(HttpStatus.NOT_FOUND, it.message) }
+            .getOrThrow()
+        return getInvoice(id)
+    }
+
     @PatchMapping("/invoices/{id}/cancel")
     @ResponseStatus(HttpStatus.OK)
     fun cancelInvoice(@PathVariable id: Long) {
@@ -213,7 +244,9 @@ class PurchaseInvoiceController(
     // exposed (server.error.include-message=never) and the app shows these messages to the user
     @PostMapping("/invoices/pending")
     fun registerPendingInvoice(@Validated @RequestBody request: RegisterPendingInvoiceRequest): ResponseEntity<Any> {
-        return registerPendingInvoiceUseCase.execute(request.qrCodeContent).fold(
+        val responsible = request.responsible?.toResponsible() ?: Responsible.Shared
+        requireGroupMemberUseCase.execute(responsible.toUserId()).getOrThrow()
+        return registerPendingInvoiceUseCase.execute(request.qrCodeContent, responsible).fold(
             onSuccess = { ResponseEntity.status(HttpStatus.CREATED).body(PendingInvoiceResponse.from(it)) },
             onFailure = { ex ->
                 when (ex) {

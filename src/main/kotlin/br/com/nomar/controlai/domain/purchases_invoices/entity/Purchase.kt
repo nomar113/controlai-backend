@@ -16,4 +16,5 @@ class Purchase(
     val status: InvoiceStatus,
     val isNew: Boolean = false,
     val readFailureReason: String? = null,
+    val responsibleUserId: Long? = null,
 )

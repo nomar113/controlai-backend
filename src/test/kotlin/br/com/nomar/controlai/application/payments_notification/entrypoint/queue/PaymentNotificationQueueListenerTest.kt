@@ -29,7 +29,7 @@ class PaymentNotificationQueueListenerTest {
         val sqsClient = mock(SqsClient::class.java)
         var savedNotification: PaymentNotification? = null
         val saveUseCase = SavePaymentNotificationUseCase(
-            SavePaymentNotificationGateway {
+            SavePaymentNotificationGateway { it, _ ->
                 savedNotification = it
                 Result.success(it.copy(id = 1))
             }
@@ -75,7 +75,7 @@ class PaymentNotificationQueueListenerTest {
         val sqsClient = mock(SqsClient::class.java)
         var savedNotification: PaymentNotification? = null
         val saveUseCase = SavePaymentNotificationUseCase(
-            SavePaymentNotificationGateway {
+            SavePaymentNotificationGateway { it, _ ->
                 savedNotification = it
                 Result.success(it.copy(id = 1))
             }
@@ -121,7 +121,7 @@ class PaymentNotificationQueueListenerTest {
         val sqsClient = mock(SqsClient::class.java)
         var savedNotification: PaymentNotification? = null
         val saveUseCase = SavePaymentNotificationUseCase(
-            SavePaymentNotificationGateway {
+            SavePaymentNotificationGateway { it, _ ->
                 savedNotification = it
                 Result.success(it.copy(id = 1))
             }
@@ -163,7 +163,7 @@ class PaymentNotificationQueueListenerTest {
         val sqsClient = mock(SqsClient::class.java)
         var savedNotification: PaymentNotification? = null
         val saveUseCase = SavePaymentNotificationUseCase(
-            SavePaymentNotificationGateway {
+            SavePaymentNotificationGateway { it, _ ->
                 savedNotification = it
                 Result.success(it.copy(id = 1))
             }

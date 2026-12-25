@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.domain.purchases_invoices.usecase
 
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.model.PurchaseInvoiceModel
 import br.com.nomar.controlai.domain.auth.RequestContext
 import br.com.nomar.controlai.domain.purchases_invoices.entity.value_objects.NfceQrCode
@@ -20,7 +21,7 @@ class RegisterPendingInvoiceUseCase(
     private val clock: Clock,
 ) {
 
-    fun execute(rawContent: String): Result<PurchaseInvoiceModel> {
+    fun execute(rawContent: String, responsible: Responsible = Responsible.Shared): Result<PurchaseInvoiceModel> {
         val groupId = requestContext.groupId
         val qrCode = try {
             NfceQrCode.parse(rawContent)
@@ -31,7 +32,7 @@ class RegisterPendingInvoiceUseCase(
             return Result.failure(ex)
         }
 
-        return registerPendingInvoiceGateway.execute(qrCode, groupId, Instant.now(clock))
+        return registerPendingInvoiceGateway.execute(qrCode, groupId, Instant.now(clock), responsible)
             .onSuccess { invoice ->
                 logger.info(
                     "Pending invoice registered: groupId={}, invoiceId={}, uf={}, qrVersion={}",

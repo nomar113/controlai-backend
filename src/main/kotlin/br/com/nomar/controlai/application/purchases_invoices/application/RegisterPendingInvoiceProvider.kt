@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.purchases_invoices.application
 
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.model.PurchaseInvoiceModel
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.repository.PurchaseInvoiceRepository
 import br.com.nomar.controlai.domain.purchases_invoices.entity.InvoiceStatus
@@ -20,10 +21,10 @@ class RegisterPendingInvoiceProvider(
     // TransactionTemplate instead of @Transactional: the unique index violation must roll the
     // transaction back before it is translated, otherwise returning Result.failure from a
     // rollback-only @Transactional method would end in UnexpectedRollbackException on commit
-    override fun execute(qrCode: NfceQrCode, groupId: Long, scannedAt: Instant): Result<PurchaseInvoiceModel> {
+    override fun execute(qrCode: NfceQrCode, groupId: Long, scannedAt: Instant, responsible: Responsible): Result<PurchaseInvoiceModel> {
         return runCatching {
             try {
-                transactionTemplate.execute { save(qrCode, groupId, scannedAt) }!!
+                transactionTemplate.execute { save(qrCode, groupId, scannedAt, responsible) }!!
             } catch (ex: DataIntegrityViolationException) {
                 // A concurrent scan of the same key in the group won the race past the exists check
                 if (ex.mostSpecificCause.message.orEmpty().contains(ACTIVE_KEY_INDEX)) throw DuplicateInvoiceException()
@@ -32,7 +33,7 @@ class RegisterPendingInvoiceProvider(
         }
     }
 
-    private fun save(qrCode: NfceQrCode, groupId: Long, scannedAt: Instant): PurchaseInvoiceModel {
+    private fun save(qrCode: NfceQrCode, groupId: Long, scannedAt: Instant, responsible: Responsible): PurchaseInvoiceModel {
         val accessKey = qrCode.accessKey.value
         if (purchaseInvoiceRepository.existsByGroupIdAndAccessKey(groupId, accessKey)) {
             throw DuplicateInvoiceException()
@@ -52,6 +53,7 @@ class RegisterPendingInvoiceProvider(
                 taxes = null,
                 discount = null,
                 status = InvoiceStatus.PENDING,
+                responsibleUserId = responsible.toUserId(),
             )
         )
     }

@@ -44,7 +44,7 @@ class TestCouple(private val jdbcTemplate: JdbcTemplate, private val jwtEncoder:
     }
 
     private fun insertCard(groupId: Long, name: String, defaultResponsible: Long?, payer: Long?): Long {
-        jdbcTemplate.update("INSERT INTO holders (group_id, name) VALUES (?, 'Titular')", groupId)
+        jdbcTemplate.update("INSERT INTO holders (group_id, name) VALUES (?, ?)", groupId, "Titular ${System.nanoTime()}")
         jdbcTemplate.update(
             """INSERT INTO payment_methods (group_id, name, type, holder_id, default_responsible_user_id, payer_user_id)
                VALUES (?, ?, 'CREDIT_CARD', ?, ?, ?)""",

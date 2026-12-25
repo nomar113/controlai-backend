@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.payments_notification.application
 
+import br.com.nomar.controlai.application.payment_methods.entrypoint.database.repository.PaymentMethodRepository
 import br.com.nomar.controlai.application.installments.application.CreateInstallmentsProvider
 import br.com.nomar.controlai.application.payment_methods.entrypoint.database.model.SubCardModel
 import br.com.nomar.controlai.application.payment_methods.entrypoint.database.repository.SubCardRepository
@@ -36,6 +37,7 @@ class SavePaymentNotificationProviderSubCardMatchTest {
     private val provider = SavePaymentNotificationProvider(
         paymentNotificationRepository = paymentNotificationRepository,
         subCardRepository = subCardRepository,
+        paymentMethodRepository = mock(PaymentMethodRepository::class.java),
         createInstallmentsProvider = mock(CreateInstallmentsProvider::class.java),
         ensureFutureBudgetGateway = EnsureFutureBudgetGateway { _, _ -> Result.success(1L) },
         meterRegistry = meterRegistry,

@@ -26,6 +26,7 @@ class ListPurchasesProvider(
                     categoryName = projection.getCategoryName(),
                     cancelledAt = projection.getCancelledAt(),
                     status = InvoiceStatus.valueOf(projection.getStatus()),
+                    responsibleUserId = projection.getResponsibleUserId(),
                 )
             }
         }

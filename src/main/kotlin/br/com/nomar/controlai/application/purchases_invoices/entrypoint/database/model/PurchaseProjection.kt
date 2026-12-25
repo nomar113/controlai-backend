@@ -14,6 +14,7 @@ interface PurchaseProjection {
     fun getCategoryId(): Long?
     fun getCancelledAt(): LocalDateTime?
     fun getStatus(): String
+    fun getResponsibleUserId(): Long?
 }
 
 // Invoice rows of the app list: adds what depends on the caller (isNew) and on the reading state

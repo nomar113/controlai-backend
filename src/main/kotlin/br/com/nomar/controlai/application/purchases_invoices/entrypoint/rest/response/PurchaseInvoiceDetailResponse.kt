@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.purchases_invoices.entrypoint.rest.response
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.response.ResponsibleResponse
 import br.com.nomar.controlai.application.payments_notification.entrypoint.database.model.PaymentNotification
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.model.PurchaseInvoiceModel
 import br.com.nomar.controlai.application.purchases_invoices.entrypoint.database.model.PurchaseItemModel
@@ -30,6 +31,7 @@ data class PurchaseInvoiceDetailResponse(
     val items: List<PurchaseItemResponse>,
     val payments: List<PurchasePaymentResponse>,
     val associatedPayment: AssociatedPaymentResponse?,
+    val responsible: ResponsibleResponse = ResponsibleResponse.from(null),
 ) {
     companion object {
         fun from(
@@ -62,6 +64,7 @@ data class PurchaseInvoiceDetailResponse(
             items = items.map(PurchaseItemResponse::from),
             payments = payments.map(PurchasePaymentResponse::from),
             associatedPayment = associatedPayment?.let(AssociatedPaymentResponse::from),
+            responsible = ResponsibleResponse.from(invoice.responsibleUserId),
         )
     }
 }

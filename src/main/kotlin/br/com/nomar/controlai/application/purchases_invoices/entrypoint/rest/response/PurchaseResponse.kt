@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.purchases_invoices.entrypoint.rest.response
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.response.ResponsibleResponse
 import br.com.nomar.controlai.domain.purchases_invoices.entity.InvoiceStatus
 import br.com.nomar.controlai.domain.purchases_invoices.entity.Purchase
 import java.math.BigDecimal
@@ -19,6 +20,7 @@ data class PurchaseResponse(
     val status: InvoiceStatus,
     val isNew: Boolean = false,
     val readFailureReason: String? = null,
+    val responsible: ResponsibleResponse = ResponsibleResponse.from(null),
 ) {
     companion object {
         // Purchase.date/cancelledAt are still LocalDateTime (task 2.0 didn't cover this projection),
@@ -38,6 +40,7 @@ data class PurchaseResponse(
             status = purchase.status,
             isNew = purchase.isNew,
             readFailureReason = purchase.readFailureReason,
+            responsible = ResponsibleResponse.from(purchase.responsibleUserId),
         )
     }
 }

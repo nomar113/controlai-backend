@@ -1,5 +1,11 @@
 package br.com.nomar.controlai.application.payments_notification.entrypoint.rest
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.ResponsibleNames
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.request.ResponsibleFilter
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.request.UpdateResponsibleRequest
+import br.com.nomar.controlai.domain.expense_split.entity.PurchaseRef
+import br.com.nomar.controlai.domain.expense_split.usecase.RequireGroupMemberUseCase
+import br.com.nomar.controlai.domain.expense_split.usecase.UpdatePurchaseResponsibleUseCase
 import br.com.nomar.controlai.application.budget.application.BudgetPeriodResolver
 import br.com.nomar.controlai.application.categories.entrypoint.database.model.CategoryModel
 import br.com.nomar.controlai.application.categories.entrypoint.database.repository.CategoryRepository
@@ -67,6 +73,9 @@ class PaymentNotificationController(
     private val findNotificationInvoiceSuggestionsProvider: FindNotificationInvoiceSuggestionsProvider,
     private val associateNotificationProvider: AssociateNotificationProvider,
     private val updateNotificationPaymentMethodProvider: UpdateNotificationPaymentMethodProvider,
+    private val requireGroupMemberUseCase: RequireGroupMemberUseCase,
+    private val updatePurchaseResponsibleUseCase: UpdatePurchaseResponsibleUseCase,
+    private val responsibleNames: ResponsibleNames,
     private val requestContext: RequestContext,
 ) {
 
@@ -103,6 +112,7 @@ class PaymentNotificationController(
         @RequestParam cardLastDigits: String? = null,
         @RequestParam paymentMethodId: Long? = null,
         @RequestParam(defaultValue = "recent") sort: String,
+        @RequestParam responsible: String? = null,
     ): Map<String, Any> {
         if (sort !in VALID_SORTS) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sort. Expected one of: ${VALID_SORTS.joinToString()}")
@@ -116,11 +126,12 @@ class PaymentNotificationController(
         } else {
             YearMonth.now()
         }
+        val responsibleFilter = ResponsibleFilter.parse(responsible)
         val yearMonthStr = yearMonth.toString()
         val groupId = requestContext.groupId
         val periods = budgetPeriodResolver.resolvePeriods(yearMonth, groupId)
         val offset = page * size
-        val notifications = paymentNotificationPeriodQueryProvider.findByBudgetPeriods(periods, yearMonthStr, groupId, size, offset, categoryId, cardLastDigits, paymentMethodId, sort)
+        val notifications = paymentNotificationPeriodQueryProvider.findByBudgetPeriods(periods, yearMonthStr, groupId, size, offset, categoryId, cardLastDigits, paymentMethodId, sort, responsibleFilter)
         // The join in findByBudgetPeriods only picks the month's installment for filtering/sorting
         // and doesn't surface it in the pn.* projection, so it's fetched again here per notification.
         val installmentsByParentId = if (notifications.isEmpty()) {
@@ -130,8 +141,12 @@ class PaymentNotificationController(
                 .findByParentIdInAndCancelledAtIsNullAndDueDateBetween(notifications.map { it.id }, yearMonth.atDay(1), yearMonth.atEndOfMonth())
                 .associateBy { it.parentId }
         }
-        val items = notifications.map { PaymentNotificationResponse.from(it, installmentForMonth = installmentsByParentId[it.id]) }
-        val totalElements = paymentNotificationPeriodQueryProvider.countByBudgetPeriods(periods, yearMonthStr, groupId, categoryId, cardLastDigits, paymentMethodId)
+        val withName = responsibleNames.resolver()
+        val items = notifications.map {
+            val response = PaymentNotificationResponse.from(it, installmentForMonth = installmentsByParentId[it.id])
+            response.copy(responsible = withName(response.responsible))
+        }
+        val totalElements = paymentNotificationPeriodQueryProvider.countByBudgetPeriods(periods, yearMonthStr, groupId, categoryId, cardLastDigits, paymentMethodId, responsibleFilter)
         val totalPages = if (size > 0) ((totalElements + size - 1) / size).toInt() else 0
         return mapOf(
             "content" to items,
@@ -149,7 +164,7 @@ class PaymentNotificationController(
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found")
         val invoice = notification.purchaseInvoiceId
             ?.let { purchaseInvoiceRepository.findByIdAndGroupId(it, requestContext.groupId) }
-        return PaymentNotificationResponse.from(notification, invoice)
+        return PaymentNotificationResponse.from(notification, invoice).withResponsibleName()
     }
 
     @GetMapping("/notifications/{id}/invoice-suggestions")
@@ -167,7 +182,7 @@ class PaymentNotificationController(
         @PathVariable id: Long,
         @RequestBody request: AssociateNotificationRequest,
     ): PaymentNotificationResponse {
-        return associateNotificationProvider.execute(id, request.purchaseInvoiceId).getOrElse { ex ->
+        return associateNotificationProvider.execute(id, request.purchaseInvoiceId).map { it.withResponsibleName() }.getOrElse { ex ->
             when (ex) {
                 is NoSuchElementException -> throw ResponseStatusException(HttpStatus.NOT_FOUND, ex.message)
                 is IllegalStateException -> throw ResponseStatusException(HttpStatus.CONFLICT, ex.message)
@@ -184,7 +199,7 @@ class PaymentNotificationController(
         val notification = paymentNotificationRepository.findByIdAndGroupId(id, requestContext.groupId)
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Notification not found")
         val updated = paymentNotificationRepository.save(notification.copy(description = request.description))
-        return PaymentNotificationResponse.from(updated)
+        return PaymentNotificationResponse.from(updated).withResponsibleName()
     }
 
     @PatchMapping("/notifications/{id}/amount")
@@ -205,7 +220,7 @@ class PaymentNotificationController(
         installmentRepository.findByParentIdOrderByInstallmentNumber(id).forEach { installment ->
             installmentRepository.save(installment.copy(amount = request.amount))
         }
-        return PaymentNotificationResponse.from(updated)
+        return PaymentNotificationResponse.from(updated).withResponsibleName()
     }
 
     @PatchMapping("/notifications/{id}/category")
@@ -219,7 +234,7 @@ class PaymentNotificationController(
 
         val category = resolveCategory(request.categoryId, groupId)
         val updated = paymentNotificationRepository.save(notification.copy(category = category))
-        return PaymentNotificationResponse.from(updated)
+        return PaymentNotificationResponse.from(updated).withResponsibleName()
     }
 
     @PatchMapping("/notifications/{id}/purchased-at")
@@ -232,7 +247,7 @@ class PaymentNotificationController(
         val updated = paymentNotificationRepository.save(
             notification.copy(purchasedAt = request.purchasedAt)
         )
-        return PaymentNotificationResponse.from(updated)
+        return PaymentNotificationResponse.from(updated).withResponsibleName()
     }
 
     @PatchMapping("/notifications/{id}/payment-method")
@@ -250,8 +265,22 @@ class PaymentNotificationController(
                     else -> throw ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, ex.message)
                 }
             }
-        return PaymentNotificationResponse.from(notification)
+        return PaymentNotificationResponse.from(notification).withResponsibleName()
     }
+
+    // Also changes the associated NFC-e: both are the same purchase
+    @PatchMapping("/notifications/{id}/responsible")
+    fun updateResponsible(
+        @PathVariable id: Long,
+        @Validated @RequestBody request: UpdateResponsibleRequest,
+    ): PaymentNotificationResponse {
+        updatePurchaseResponsibleUseCase.execute(PurchaseRef.Notification(id), request.responsible.toResponsible())
+            .onFailure { if (it is NoSuchElementException) throw ResponseStatusException(HttpStatus.NOT_FOUND, it.message) }
+            .getOrThrow()
+        return getNotification(id)
+    }
+
+    private fun PaymentNotificationResponse.withResponsibleName() = copy(responsible = responsibleNames.resolver()(responsible))
 
     @PatchMapping("/notifications/{id}/installment-number")
     fun updateCurrentInstallmentNumber(
@@ -270,7 +299,7 @@ class PaymentNotificationController(
                 currentInstallmentNumber = request.currentInstallmentNumber,
             )
         )
-        return PaymentNotificationResponse.from(updated)
+        return PaymentNotificationResponse.from(updated).withResponsibleName()
     }
 
     @PatchMapping("/notifications/{id}/cancel")
@@ -329,8 +358,10 @@ class PaymentNotificationController(
             paymentMethodId = request.paymentMethodId,
             subCardId = request.subCardId,
         )
-        val saved = savePaymentNotificationUseCase.execute(paymentNotification).getOrThrow()
-        val response = PaymentNotificationResponse.from(saved)
+        val responsible = request.responsible?.toResponsible()
+        requireGroupMemberUseCase.execute(responsible?.toUserId()).getOrThrow()
+        val saved = savePaymentNotificationUseCase.execute(paymentNotification, responsible).getOrThrow()
+        val response = PaymentNotificationResponse.from(saved).withResponsibleName()
 
         if (saved.numberOfInstallments > 1) {
             val installments = if (request.installments != null) {

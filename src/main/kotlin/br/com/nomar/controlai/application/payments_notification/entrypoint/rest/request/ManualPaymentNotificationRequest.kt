@@ -1,6 +1,8 @@
 package br.com.nomar.controlai.application.payments_notification.entrypoint.rest.request
 
+import br.com.nomar.controlai.application.expense_split.entrypoint.rest.request.ResponsibleRequest
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize
+import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
@@ -43,6 +45,10 @@ data class ManualPaymentNotificationRequest(
     val currentInstallmentNumber: Int? = null,
 
     val installments: List<InstallmentOverride>? = null,
+
+    // Absent = the card's default responsible
+    @field:Valid
+    val responsible: ResponsibleRequest? = null,
 ) {
     @get:AssertTrue(message = "amount must not be zero")
     val amountIsNonZero: Boolean

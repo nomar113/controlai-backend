@@ -1,5 +1,6 @@
 package br.com.nomar.controlai.application.purchases_invoices
 
+import br.com.nomar.controlai.domain.expense_split.entity.Responsible
 import br.com.nomar.controlai.application.purchases_invoices.application.RegisterPendingInvoiceProvider
 import br.com.nomar.controlai.domain.purchases_invoices.entity.InvoiceStatus
 import br.com.nomar.controlai.domain.purchases_invoices.entity.value_objects.NfceQrCode
@@ -44,7 +45,7 @@ class RegisterPendingInvoiceProviderIntegrationTest {
 
     @Test
     fun `should store a PENDING invoice with the raw link, the key and the scan time`() {
-        val saved = provider.execute(QR_CODE, groupA, SCANNED_AT).getOrThrow()
+        val saved = provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared).getOrThrow()
 
         val row = jdbcTemplate.queryForMap(
             """SELECT group_id, status, invoice_url, access_key, date, merchant_name, total, total_items
@@ -63,9 +64,9 @@ class RegisterPendingInvoiceProviderIntegrationTest {
 
     @Test
     fun `should refuse the same key twice in the same group`() {
-        provider.execute(QR_CODE, groupA, SCANNED_AT).getOrThrow()
+        provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared).getOrThrow()
 
-        val result = provider.execute(QR_CODE, groupA, SCANNED_AT)
+        val result = provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared)
 
         assertIs<DuplicateInvoiceException>(result.exceptionOrNull())
         assertEquals(1, countRows(groupA))
@@ -73,9 +74,9 @@ class RegisterPendingInvoiceProviderIntegrationTest {
 
     @Test
     fun `should allow the same key in another group`() {
-        provider.execute(QR_CODE, groupA, SCANNED_AT).getOrThrow()
+        provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared).getOrThrow()
 
-        val result = provider.execute(QR_CODE, groupB, SCANNED_AT)
+        val result = provider.execute(QR_CODE, groupB, SCANNED_AT, Responsible.Shared)
 
         assertTrue(result.isSuccess)
         assertEquals(1, countRows(groupA))
@@ -84,10 +85,10 @@ class RegisterPendingInvoiceProviderIntegrationTest {
 
     @Test
     fun `should allow registering again after the invoice is soft deleted`() {
-        val first = provider.execute(QR_CODE, groupA, SCANNED_AT).getOrThrow()
+        val first = provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared).getOrThrow()
         jdbcTemplate.update("UPDATE purchase_invoices SET deleted_at = NOW() WHERE id = ?", first.id)
 
-        val result = provider.execute(QR_CODE, groupA, SCANNED_AT)
+        val result = provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared)
 
         assertTrue(result.isSuccess)
         assertEquals(1, countRows(groupA))
@@ -101,7 +102,7 @@ class RegisterPendingInvoiceProviderIntegrationTest {
             val futures = List(2) {
                 executor.submit<Result<*>> {
                     start.await()
-                    provider.execute(QR_CODE, groupA, SCANNED_AT)
+                    provider.execute(QR_CODE, groupA, SCANNED_AT, Responsible.Shared)
                 }
             }
             start.countDown()
