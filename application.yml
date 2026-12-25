@@ -47,6 +47,11 @@ account-deletion:
   purge-cron: ${ACCOUNT_DELETION_PURGE_CRON:0 0 4 * * *}
   purge-enabled: ${ACCOUNT_DELETION_PURGE_ENABLED:true}
 
+billing:
+  # false (default): access is open to everyone, as if all groups were paying. true: a group without an
+  # active subscription gets 402 (SubscriptionGuardFilter)
+  subscription-required: ${SUBSCRIPTION_REQUIRED:false}
+
 app:
   cors:
     allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:*}

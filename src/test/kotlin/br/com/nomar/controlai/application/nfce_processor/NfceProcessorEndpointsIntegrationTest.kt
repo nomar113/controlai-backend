@@ -33,7 +33,7 @@ import java.time.LocalDateTime
 
 // The NFC-e processor endpoints over the real security chain. They are open, so every request goes
 // through a raw MockMvc without the default Bearer token of TestAuthMockMvcConfig.
-@SpringBootTest
+@SpringBootTest(properties = ["billing.subscription-required=true"])
 @AutoConfigureMockMvc
 class NfceProcessorEndpointsIntegrationTest {
 

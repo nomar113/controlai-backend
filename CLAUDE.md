@@ -68,6 +68,10 @@ The processor (`controlai-nfce-processor` repo) runs on demand on the operator's
 
 **`PENDING → PROCESSED`.** `InvoiceReadResult.of` revalidates the read result with a 0.02 tolerance: items not empty, total > 0, `issuedAt` present and a valid `Cnpj` (alphanumeric accepted), `items.size == totalItems` (else `INCOMPLETE_DATA`); Σ items ≈ subtotal, subtotal − discount ≈ total, Σ payments − change ≈ total with payments not empty (else `INCONSISTENT_DATA`). `ProcessInvoiceReadResultProvider` then runs in one `TransactionTemplate`: a conditional `UPDATE` (`markProcessed`) fills the header, sets `date = issuedAt` (UTC instant, so the purchase moves to the issue month), `processed_at = NOW(6)`, `read_attempts = 0` and `last_read_failure = NULL`, and only when it updated the row the items and payments are inserted; any exception rolls everything back. `invoice_url` and `access_key` are never changed and `change` is not stored. From then on the invoice behaves as any `PROCESSED` purchase.
 
+### Subscription access
+
+`billing.subscription-required` (`SUBSCRIPTION_REQUIRED`, default `false`) decides whether `SubscriptionGuardFilter` runs. By default access is open: every authenticated group is treated as paying. With `true`, a group without an active subscription gets `402`. The Kiwify webhook and the `subscriptions` table keep working in both modes. Tests of the `402` set the property to `true`.
+
 ### Data Flows
 
 Write (async, payment notifications only): `REST Controller → Use Case → SQS Queue → Scheduled Listener → Parser → Use Case → Provider → JPA Repository → MySQL`

@@ -27,9 +27,10 @@ class SubscriptionGuardFilterTest {
         chainCalled = false
     }
 
-    private fun buildFilter(subscriptionsByGroup: Map<Long, Subscription?>) =
+    private fun buildFilter(subscriptionsByGroup: Map<Long, Subscription?>, subscriptionRequired: Boolean = true) =
         SubscriptionGuardFilter(
             findActiveSubscriptionByGroupIdGateway = { groupId -> Result.success(subscriptionsByGroup[groupId]) },
+            subscriptionRequired = subscriptionRequired,
         )
 
     private fun authenticateAsGroup(groupId: Long) {
@@ -127,6 +128,18 @@ class SubscriptionGuardFilterTest {
 
         assertFalse(chainCalled)
         assertEquals(402, response.status)
+    }
+
+    @Test
+    fun `allows a group without subscription when the subscription is not required`() {
+        authenticateAsGroup(6L)
+        val filter = buildFilter(emptyMap(), subscriptionRequired = false)
+        val response = MockHttpServletResponse()
+
+        filter.doFilter(MockHttpServletRequest("GET", "/purchases"), response, chain)
+
+        assertTrue(chainCalled)
+        assertEquals(200, response.status)
     }
 
     @Test

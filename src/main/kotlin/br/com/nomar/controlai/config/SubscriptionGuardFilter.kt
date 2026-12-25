@@ -15,6 +15,8 @@ private const val HTTP_STATUS_PAYMENT_REQUIRED = 402
 
 class SubscriptionGuardFilter(
     private val findActiveSubscriptionByGroupIdGateway: FindActiveSubscriptionByGroupIdGateway,
+    // false: everyone has access as if they were paying, and no subscription is looked up
+    private val subscriptionRequired: Boolean,
 ) : OncePerRequestFilter() {
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -25,7 +27,8 @@ class SubscriptionGuardFilter(
     private val subscriptionExemptPatterns = listOf("/me/deletion")
 
     override fun shouldNotFilter(request: HttpServletRequest): Boolean =
-        (PUBLIC_ROUTE_PATTERNS + subscriptionExemptPatterns).any { pathMatcher.match(it, request.requestURI) }
+        !subscriptionRequired ||
+            (PUBLIC_ROUTE_PATTERNS + subscriptionExemptPatterns).any { pathMatcher.match(it, request.requestURI) }
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val groupId = resolveGroupId(SecurityContextHolder.getContext().authentication)

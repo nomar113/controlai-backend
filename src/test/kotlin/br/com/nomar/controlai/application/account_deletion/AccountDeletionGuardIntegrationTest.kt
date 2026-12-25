@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
 // AccountDeletionGuardFilter over the real security chain: tokens come from /auth/login and the
 // deletion is scheduled through POST /me/deletion, as the app does.
-@SpringBootTest
+@SpringBootTest(properties = ["billing.subscription-required=true"])
 @AutoConfigureMockMvc
 class AccountDeletionGuardIntegrationTest {
 

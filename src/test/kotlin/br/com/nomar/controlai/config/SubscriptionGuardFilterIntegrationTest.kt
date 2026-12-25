@@ -26,7 +26,7 @@ import java.time.Instant
 
 // End-to-end coverage of SubscriptionGuardFilter against a real protected endpoint (GET
 // /purchases), exercising the gate for each subscription state plus the public-route bypass.
-@SpringBootTest
+@SpringBootTest(properties = ["billing.subscription-required=true"])
 @AutoConfigureMockMvc
 class SubscriptionGuardFilterIntegrationTest {
 

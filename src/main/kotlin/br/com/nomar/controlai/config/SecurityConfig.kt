@@ -6,6 +6,7 @@ import br.com.nomar.controlai.domain.auth.gateway.FindApiKeyByHashGateway
 import br.com.nomar.controlai.domain.billing.gateway.FindActiveSubscriptionByGroupIdGateway
 import io.micrometer.core.instrument.MeterRegistry
 import jakarta.servlet.DispatcherType
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.Customizer
@@ -25,6 +26,7 @@ class SecurityConfig(
     private val resolveUserDeletionBlockUseCase: ResolveUserDeletionBlockUseCase,
     private val resolveGroupDeletionBlockUseCase: ResolveGroupDeletionBlockUseCase,
     private val meterRegistry: MeterRegistry,
+    @Value("\${billing.subscription-required:false}") private val subscriptionRequired: Boolean,
 ) {
 
     @Bean
@@ -47,7 +49,7 @@ class SecurityConfig(
                 BearerTokenAuthenticationFilter::class.java,
             )
             .addFilterAfter(
-                SubscriptionGuardFilter(findActiveSubscriptionByGroupIdGateway),
+                SubscriptionGuardFilter(findActiveSubscriptionByGroupIdGateway, subscriptionRequired),
                 AccountDeletionGuardFilter::class.java,
             )
             .authorizeHttpRequests {
