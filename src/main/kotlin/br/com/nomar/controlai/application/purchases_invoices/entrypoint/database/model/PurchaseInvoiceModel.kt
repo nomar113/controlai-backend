@@ -88,6 +88,10 @@ data class PurchaseInvoiceModel (
     @Column(name = "processed_at")
     val processedAt: Instant? = null,
 
+    // Null = shared by the group (see Responsible)
+    @Column(name = "responsible_user_id")
+    val responsibleUserId: Long? = null,
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: LocalDateTime? = LocalDateTime.now(),

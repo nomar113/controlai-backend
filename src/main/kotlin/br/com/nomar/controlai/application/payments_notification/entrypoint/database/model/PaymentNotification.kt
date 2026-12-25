@@ -68,6 +68,10 @@ data class PaymentNotification(
     @Column(name = "purchase_invoice_id", nullable = true)
     var purchaseInvoiceId: Long? = null,
 
+    // Null = shared by the group (see Responsible). Installments follow their purchase.
+    @Column(name = "responsible_user_id")
+    val responsibleUserId: Long? = null,
+
     @Column(name = "cancelled_at")
     val cancelledAt: LocalDateTime? = null,
 

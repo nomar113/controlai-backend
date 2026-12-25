@@ -45,6 +45,14 @@ data class PaymentMethodModel(
     @OneToMany(mappedBy = "paymentMethodId", fetch = FetchType.EAGER)
     val subCards: List<SubCardModel> = emptyList(),
 
+    // Null = new purchases on this card are shared by the group
+    @Column(name = "default_responsible_user_id")
+    val defaultResponsibleUserId: Long? = null,
+
+    // Who pays the bill; null = the oldest member of the group, resolved on read
+    @Column(name = "payer_user_id")
+    val payerUserId: Long? = null,
+
     @Column(name = "deleted_at")
     val deletedAt: LocalDateTime? = null,
 

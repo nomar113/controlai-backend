@@ -1,7 +1,9 @@
 package br.com.nomar.controlai.application.account_deletion.application
 
+import br.com.nomar.controlai.application.expense_split.application.ReleaseMemberReferencesProvider
 import br.com.nomar.controlai.domain.account_deletion.entity.PurgeOutcome
 import br.com.nomar.controlai.domain.account_deletion.gateway.PurgeAccountGateway
+import br.com.nomar.controlai.domain.expense_split.gateway.ReleaseMemberReferencesGateway
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
@@ -14,6 +16,7 @@ import java.time.Clock
 class AccountPurgeProvider(
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
+    private val releaseMemberReferencesGateway: ReleaseMemberReferencesGateway,
     private val clock: Clock,
 ) : PurgeAccountGateway {
 
@@ -37,6 +40,9 @@ class AccountPurgeProvider(
             deleteGroupAccessData(groupId)
         }
         deleteInvitesSentOrReceived(userId, email)
+        // Every group, not only the current one: a personal group abandoned when accepting an invite
+        // keeps its (soft deleted) rows, and their RESTRICT FKs would block the delete from users
+        releaseMemberReferencesGateway.execute(groupId = null, userId = userId).getOrThrow()
         deletePersonalData(userId)
         if (soleMember) deleteGroup(groupId!!)
         redactKiwifyWebhookEvents(email)
@@ -139,7 +145,9 @@ class AccountPurgeProvider(
         // Children before parents (Tech Spec, "Ordem da purga"). Also the order the test
         // suite's TestDatabaseCleaner wipes business data in.
         val GROUP_FINANCIAL_DATA_IN_FK_ORDER: List<PurgeTable> =
-            PURCHASE_TABLES + BUDGET_TABLES + CARD_TABLES + PurgeTable("categories", BY_GROUP_ID)
+            PURCHASE_TABLES + BUDGET_TABLES + CARD_TABLES +
+                PurgeTable("categories", BY_GROUP_ID) +
+                PurgeTable("group_split_shares", BY_GROUP_ID)
 
         // What gives access to the group: the Shortcut's API keys, its invites, its subscription
         val GROUP_ACCESS_DATA: List<PurgeTable> = listOf(
@@ -154,6 +162,7 @@ class AccountPurgeProvider(
         // a member who leaves a shared group takes only their own views with them.
         val PERSONAL_DATA_IN_FK_ORDER: List<PurgeTable> = listOf(
             PurgeTable("invoice_views", BY_USER_ID),
+            PurgeTable("group_split_shares", BY_USER_ID),
             PurgeTable("group_members", BY_USER_ID),
             PurgeTable("refresh_tokens", BY_USER_ID),
             PurgeTable("password_reset_tokens", BY_USER_ID),
@@ -170,8 +179,10 @@ class AccountPurgeProvider(
                 .map { it.name }
                 .toSet() + "group_members"
 
-        // Every table with a FK to users the purge accounts for (group_invites via inviter_user_id)
+        // Every table with a FK to users the purge accounts for (group_invites via inviter_user_id,
+        // and the purchases and cards whose reference to the member is cleared)
         val TABLES_REFERENCING_USERS: Set<String> =
-            PERSONAL_DATA_IN_FK_ORDER.map { it.name }.toSet() - "users" + "group_invites"
+            PERSONAL_DATA_IN_FK_ORDER.map { it.name }.toSet() - "users" + "group_invites" +
+                ReleaseMemberReferencesProvider.USER_REFERENCES.map { (table, _) -> table }
     }
 }

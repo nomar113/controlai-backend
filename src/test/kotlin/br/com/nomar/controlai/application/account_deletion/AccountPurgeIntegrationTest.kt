@@ -2,6 +2,7 @@ package br.com.nomar.controlai.application.account_deletion
 
 import br.com.nomar.controlai.application.account_deletion.application.AccountPurgeProvider
 import br.com.nomar.controlai.application.account_deletion.entrypoint.scheduler.AccountPurgeScheduler
+import br.com.nomar.controlai.application.expense_split.application.ReleaseMemberReferencesProvider
 import br.com.nomar.controlai.domain.account_deletion.entity.PurgeOutcome
 import br.com.nomar.controlai.domain.account_deletion.usecase.PurgeDueAccountsUseCase
 import br.com.nomar.controlai.domain.auth.gateway.EmailGateway
@@ -212,6 +213,51 @@ class AccountPurgeIntegrationTest {
     }
 
     @Test
+    fun `purging a member turns their expenses into shared ones and redistributes the split rule`() {
+        val groupId = insertGroup("Purge Split Group")
+        val oldestId = insertUser("Staying Member", stayingEmail, groupId, null)
+        val leavingId = insertUser("Leaving Member", leavingEmail, groupId, due)
+        val thirdId = insertUser("Third Member", notDueEmail, groupId, notDue)
+        insertFinancialData(groupId, "7777")
+        assignEverythingTo(leavingId, groupId)
+        insertShare(groupId, oldestId, "50.00")
+        insertShare(groupId, leavingId, "25.00")
+        insertShare(groupId, thirdId, "25.00")
+
+        assertEquals(PurgeOutcome.MEMBER_REMOVED, accountPurgeProvider.execute(leavingId).getOrThrow())
+
+        assertEquals(0, count("SELECT COUNT(*) FROM users WHERE id = ?", leavingId))
+        assertNoReferenceTo(leavingId)
+        assertEquals(1, count("SELECT COUNT(*) FROM payment_notifications WHERE group_id = ?", groupId))
+        // 50/25 out of 75: 66.666...% and 33.333...%, with the leftover for the oldest member
+        assertEquals(mapOf(oldestId to "66.67", thirdId to "33.33"), sharesOf(groupId))
+    }
+
+    @Test
+    fun `purging a member with references left in an abandoned personal group does not fail on the FK`() {
+        val abandonedGroupId = insertGroup("Purge Abandoned Group")
+        val sharedGroupId = insertGroup("Purge Joined Group")
+        val stayingId = insertUser("Staying Member", stayingEmail, sharedGroupId, null)
+        val leavingId = insertUser("Leaving Member", leavingEmail, sharedGroupId, due)
+        insertFinancialData(abandonedGroupId, "8888")
+        assignEverythingTo(leavingId, abandonedGroupId)
+        jdbcTemplate.update("UPDATE payment_methods SET deleted_at = NOW() WHERE group_id = ?", abandonedGroupId)
+        insertShare(sharedGroupId, stayingId, "60.00")
+        insertShare(sharedGroupId, leavingId, "40.00")
+
+        assertEquals(PurgeOutcome.MEMBER_REMOVED, accountPurgeProvider.execute(leavingId).getOrThrow())
+
+        assertEquals(0, count("SELECT COUNT(*) FROM users WHERE id = ?", leavingId))
+        assertNoReferenceTo(leavingId)
+        // Only one member left: back to the default rule
+        assertEquals(emptyMap(), sharesOf(sharedGroupId))
+
+        AccountPurgeProvider.GROUP_FINANCIAL_DATA_IN_FK_ORDER
+            .forEach { jdbcTemplate.update("DELETE FROM ${it.name} WHERE ${it.condition}", abandonedGroupId) }
+        jdbcTemplate.update("DELETE FROM `groups` WHERE id = ?", abandonedGroupId)
+    }
+
+    @Test
     fun `when both members are due, the second purge removes the group`() {
         val groupId = insertGroup("Purge Both Due Group")
         val firstId = insertUser("First Member", leavingEmail, groupId, Timestamp.from(due.toInstant().minusSeconds(60)))
@@ -395,6 +441,28 @@ class AccountPurgeIntegrationTest {
             paymentMethodId,
         )
     }
+
+    private fun assignEverythingTo(userId: Long, groupId: Long) {
+        jdbcTemplate.update("UPDATE payment_notifications SET responsible_user_id = ? WHERE group_id = ?", userId, groupId)
+        jdbcTemplate.update("UPDATE purchase_invoices SET responsible_user_id = ? WHERE group_id = ?", userId, groupId)
+        jdbcTemplate.update(
+            "UPDATE payment_methods SET default_responsible_user_id = ?, payer_user_id = ? WHERE group_id = ?", userId, userId, groupId,
+        )
+    }
+
+    private fun assertNoReferenceTo(userId: Long) {
+        ReleaseMemberReferencesProvider.USER_REFERENCES.forEach { (table, column) ->
+            assertEquals(0, count("SELECT COUNT(*) FROM $table WHERE $column = ?", userId), "$table.$column")
+        }
+    }
+
+    private fun insertShare(groupId: Long, userId: Long, percentage: String) {
+        jdbcTemplate.update("INSERT INTO group_split_shares (group_id, user_id, percentage) VALUES (?, ?, ?)", groupId, userId, percentage)
+    }
+
+    private fun sharesOf(groupId: Long): Map<Long, String> =
+        jdbcTemplate.queryForList("SELECT user_id, percentage FROM group_split_shares WHERE group_id = ?", groupId)
+            .associate { (it["user_id"] as Number).toLong() to it["percentage"].toString() }
 
     // The user opened the group's invoice (the "Nova" badge is gone for them)
     private fun insertInvoiceView(userId: Long, groupId: Long) {
